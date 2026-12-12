@@ -23,13 +23,16 @@ fn main() {
         let err = ready && action == 2;
         let phase = if !ready { 0 } else { if action == 1 { 3 } else { if want || err { 2 } else { 1 } } };
         post = post && c.phase == phase && (if want { y[1..] == clean[..] } else { y[..] == "b" }) && (!err || (ret == 0 && c.status == 14));
-        law(n, want, ret == 0 && c.status == 0, post); n += 1;
+        law(n, want, ret == 0 && c.status == 0, post && check_prefix(n)); n += 1;
     } } } }
+}
+fn check_prefix(n: i64) -> bool {
     // Independent HPACK vectors generated with python-hpack. The final field is mandatory.
     let v61 = "\x83\x86\x41\x86\xa0\xe4\x1d\x13\x9d\x09\x44\x99\x62\xcb\x6a\x49\xa9\x2a\xfd\xc2\xbe\xdb\x6a\x49\xa9\x2e\xe2\xd9\xdc\xc4\x2b\x1c\x4b\x62\x0c\x7a\xbf\x5f\x8b\x1d\x75\xd0\x62\x0d\x26\x3d\x4c\x4d\x65\x64\x40\x82\x49\x7f\x86\x4d\x83\x35\x05\xb1\x1f";
-    for size in v61.len + 1 {
+    { let size = n % (v61.len + 1);
         var code: i64 = -1;
         let ok = server_h2::headers(v61[0..size], true, false, "/runtime.v1.RuntimeService/Version", code);
-        law(n, size == v61.len, ok, !ok || code == -1); n += 1;
+        if ok != (size == v61.len) || (ok && code != -1) { return false; }
     }
+    return true;
 }
