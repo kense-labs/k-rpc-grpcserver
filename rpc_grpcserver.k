@@ -1,8 +1,10 @@
 namespace rpc_grpcserver;
 import std;
+import .internal.server_h2;
+import net;
 struct Call { phase: i64 = 0, limit: i64 = 0, status: i64 = -1 }
 fn grpcserver_diagnostic(rc: i64) -> const u8[:] {
-    if rc == 0 { return "ok"; } if rc == 1 { return "invalid service path or limit"; } if rc == 2 { return "call inactive or already used"; } if rc == 3 { return "message exceeds limit"; } if rc == 4 { return "expected one uncompressed message"; } if rc == 5 { return "invalid grpc-status"; } return "remote error";
+    if rc == 7 { return "socket closed or timed out"; } if rc == 8 { return "unsupported or malformed HTTP/2 stream"; } if rc == 0 { return "ok"; } if rc == 1 { return "invalid service path or limit"; } if rc == 2 { return "call inactive or already used"; } if rc == 3 { return "message exceeds limit"; } if rc == 4 { return "expected one uncompressed message"; } if rc == 5 { return "invalid grpc-status"; } return "remote error";
 }
 fn valid_path(path: const u8[:]) -> bool {
     if path.len < 4 || path[0] != 47 { return false; }
@@ -47,4 +49,18 @@ fn finish(call: Call&, input: const u8[:], status: i64, out: u8[>..]&) -> i64 {
     let rc = encode(input, call.limit, out);
     if rc == 0 { call.phase = 2; call.status = 0; }
     return rc;
+}
+// The caller owns fd and must close it after a single exchange.
+fn accept_h2(c: Call&, fd: i64, path: const u8[:], limit: i64, until: i64, out: u8[>..]&) -> i64 {
+    if c.phase != 0 { return 2; }
+    if !valid_path(path) || path.len > 4096 || limit < 0 || limit > 65530 { return 1; }
+    var packet = str(""); var status: i64 = -1;
+    let rc = server_h2::receive(fd, until, true, path, limit, packet, status); if rc != 0 { return rc; }
+    return bind_service(c, path, packet, limit, out);
+}
+fn reply_h2(c: Call&, fd: i64, input: const u8[:], status: i64, until: i64) -> i64 {
+    if status == 0 && input.len > 16379 { return 3; }
+    var packet = str(""); var next = c; let rc = finish(next, input, status, packet); if rc != 0 { return rc; }
+    var wire = str(""); if !server_h2::response_bytes(packet, status, wire) { return 8; }
+    if !server_h2::send(fd, until, wire) { return 7; } c = next; return 0;
 }
