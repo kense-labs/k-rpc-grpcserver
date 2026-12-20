@@ -1,6 +1,6 @@
 package {
     name = "rpc_grpcserver"
-    version = "0.2.0"
+    version = "0.2.1"
     license = "MIT"
     edition = "2026"
     description = "K0464 K 服务调用服务端 (网络服务 / 服务通信)"

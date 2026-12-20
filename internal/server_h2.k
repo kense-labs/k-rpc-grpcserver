@@ -36,10 +36,7 @@ fn string_field(s: const u8[:], p: i64&, out: u8[>..]&) -> bool {
     out.append(part); return true;
 }
 fn field(out: u8[>..]&, s: const u8[:]) {
-    if s.len < 127 { out.push(s.len as u8); } else {
-        out.push(127); var n = s.len - 127;
-        while n >= 128 { out.push((128 + (n & 127)) as u8); n >>= 7; } out.push(n as u8);
-    }
+    out.push(s.len as u8);
     out.append(s);
 }
 fn literal(out: u8[>..]&, name: const u8[:], value: const u8[:]) {
@@ -74,16 +71,9 @@ fn headers(s: const u8[:], request: bool, trailers: bool, path: const u8[:], sta
         else if name[0] == 58 { return false; }
         else if name[..] == "content-type" { if mime || trailers || (val[..] != "application/grpc" && val[..] != "application/grpc+proto") { return false; } mime = true; }
         else if name[..] == "te" { if !request || te || val[..] != "trailers" { return false; } te = true; }
-        else if name[..] == "grpc-status" {
-            if request || code >= 0 || val.len == 0 || val.len > 2 { return false; }
-            code = 0; for c in val { if c < 48 || c > 57 { return false; } code = 10 * code + c - 48; }
-            if code > 16 { return false; }
-        }
     }
     status = code;
-    if request { return method && route && scheme && te && mime; }
-    if trailers { return code >= 0; }
-    return http && mime;
+    return method && route && scheme && te && mime;
 }
 fn frame(out: u8[>..]&, kind: u8, flags: u8, stream: u8, payload: const u8[:]) {
     out.push(0); out.push((payload.len >> 8) as u8); out.push((payload.len & 255) as u8);

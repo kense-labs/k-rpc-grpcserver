@@ -25,6 +25,35 @@ fn main() {
     // Independent HTTP/2 peer with Huffman-coded headers and a split message prefix.
     let l = net::listen_tcp("127.0.0.1", 0); assert(l > 0); defer net::close(l);
     for mode in 5 { loopback(l, mode); }
+    // Exercise SETTINGS IDs 2/4/5, PING, plain strings, indexed other, HPACK int >=127 & overflow, and frame limit (128)
+    {
+        var lpath = str("/s.v/"); for j in 130 { lpath.push(97); }
+        let fd = net::connect_tcp("127.0.0.1", net::local_port(l), 1000); let peer = net::accept(l, 1000);
+        assert(fd > 0 && peer > 0); defer net::close(fd); defer net::close(peer);
+        var w = str("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n");
+        w.append("\x00\x00\x12\x04\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x05\x00\x00\x40\x00");
+        w.append("\x00\x00\x08\x06\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08");
+        // HEADERS: :method POST (0x83), :scheme http (0x86), :path plain lpath (0x04 0x7f (lpath.len-127) lpath), indexed other 15 (0x8f), content-type plain, te plain
+        var hdr = str("\x83\x86\x04\x7f"); hdr.push((lpath.len - 127) as u8); hdr.append(lpath);
+        hdr.append("\x8f\x0f\x10\x10application/grpc\x00\x02te\x08trailers");
+        w.push(0); w.push((hdr.len >> 8) as u8); w.push((hdr.len & 255) as u8); w.append("\x01\x04\x00\x00\x00\x01"); w.append(hdr);
+        w.append("\x00\x00\x05\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00");
+        assert(net::write_all(peer, w) && net::shutdown_write(peer));
+        var c = rpc_grpcserver::Call { .. }; var out = str("");
+        assert(rpc_grpcserver::accept_h2(c, fd, lpath, 64, clock_ns() + 1000000000, out) == 0);
+    }
+    {
+        for kind in 2 {
+            let fd = net::connect_tcp("127.0.0.1", net::local_port(l), 1000); let peer = net::accept(l, 1000);
+            assert(fd > 0 && peer > 0); defer net::close(fd); defer net::close(peer);
+            var w = str("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00");
+            if kind == 0 { w.append("\x00\x00\x06\x01\x04\x00\x00\x00\x01\x00\x7f\x80\x80\x80\x80"); }
+            else { for j in 128 { w.append("\x00\x00\x00\x04\x01\x00\x00\x00\x00"); } }
+            assert(net::write_all(peer, w) && net::shutdown_write(peer));
+            var c = rpc_grpcserver::Call { .. }; var out = str("");
+            assert(rpc_grpcserver::accept_h2(c, fd, path, 64, clock_ns() + 1000000000, out) == 8);
+        }
+    }
     print("E2E OK");
 }
 fn loopback(l: i64, mode: i64) {
