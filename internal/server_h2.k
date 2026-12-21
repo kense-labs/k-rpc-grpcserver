@@ -35,11 +35,11 @@ fn string_field(s: const u8[:], p: i64&, out: u8[>..]&) -> bool {
     if coded { return huffman(part, out); }
     out.append(part); return true;
 }
-fn field(out: u8[>..]&, s: const u8[:]) {
+inline fn field(out: u8[>..]&, s: const u8[:]) {
     out.push(s.len as u8);
     out.append(s);
 }
-fn literal(out: u8[>..]&, name: const u8[:], value: const u8[:]) {
+inline fn literal(out: u8[>..]&, name: const u8[:], value: const u8[:]) {
     out.push(0); field(out, name); field(out, value);
 }
 fn headers(s: const u8[:], request: bool, trailers: bool, path: const u8[:], status: i64&) -> bool {
@@ -75,14 +75,14 @@ fn headers(s: const u8[:], request: bool, trailers: bool, path: const u8[:], sta
     status = code;
     return method && route && scheme && te && mime;
 }
-fn frame(out: u8[>..]&, kind: u8, flags: u8, stream: u8, payload: const u8[:]) {
+inline fn frame(out: u8[>..]&, kind: u8, flags: u8, stream: u8, payload: const u8[:]) {
     out.push(0); out.push((payload.len >> 8) as u8); out.push((payload.len & 255) as u8);
     out.push(kind); out.push(flags); out.append("\0\0\0"); out.push(stream); out.append(payload);
 }
-fn deadline(ms: i64) -> i64 {
+inline fn deadline(ms: i64) -> i64 {
     if ms < 1 || ms > 60000 { return 0; } return clock_ns() + ms * 1000000;
 }
-fn timed(fd: i64, until: i64) -> bool {
+inline fn timed(fd: i64, until: i64) -> bool {
     let left = until - clock_ns(); if left <= 0 || left > 60000000000 { return false; }
     let ms = ((left + 999999) / 1000000) as i32;
     return net::set_timeout(fd, ms, ms);
@@ -94,14 +94,14 @@ fn send(fd: i64, until: i64, data: const u8[:]) -> bool {
     }
     return true;
 }
-fn read_exact(fd: i64, until: i64, n: i64, out: u8[>..]&) -> bool {
+inline fn read_exact(fd: i64, until: i64, n: i64, out: u8[>..]&) -> bool {
     var left = n; while left > 0 {
         if !timed(fd, until) { return false; }
         let got = net::read(fd, out, left); if got <= 0 { return false; } left -= got;
     }
     return true;
 }
-fn response_bytes(packet: const u8[:], code: i64, out: u8[>..]&) -> bool {
+inline fn response_bytes(packet: const u8[:], code: i64, out: u8[>..]&) -> bool {
     if packet.len > 16384 || code < 0 || code > 16 { return false; }
     var h = str("\x88"); literal(h, "content-type", "application/grpc");
     if code == 0 {
